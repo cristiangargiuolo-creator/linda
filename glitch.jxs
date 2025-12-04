@@ -1,0 +1,387 @@
+<jittershader name="glitch">
+	<description>Combined glitch shader with vertex displacement and fragment effects for body-tracking audiovisual system</description>
+
+	<param name="glitch_amount" type="float" default="0.0" />
+	<param name="time" type="float" default="0.0" />
+	<param name="noise_seed" type="float" default="0.0" />
+	<param name="displacement_amount" type="float" default="0.0" />
+	<param name="chromatic_offset" type="float" default="0.0" />
+	<param name="scanline_intensity" type="float" default="0.0" />
+
+	<language name="glsl" version="1.5">
+		<bind param="glitch_amount" program="vp" />
+		<bind param="time" program="vp" />
+		<bind param="noise_seed" program="vp" />
+		<bind param="displacement_amount" program="vp" />
+		<bind param="glitch_amount" program="fp" />
+		<bind param="time" program="fp" />
+		<bind param="noise_seed" program="fp" />
+		<bind param="chromatic_offset" program="fp" />
+		<bind param="scanline_intensity" program="fp" />
+
+		<program name="vp" type="vertex">
+<![CDATA[
+#version 330 core
+
+// Input attributes
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+layout(location = 2) in vec2 texcoord;
+
+// Output to fragment shader
+out vec3 v_normal;
+out vec2 v_texcoord;
+out vec3 v_position;
+out vec3 v_worldPos;
+
+// Uniforms
+uniform mat4 modelViewProjectionMatrix;
+uniform mat4 modelViewMatrix;
+uniform mat3 normalMatrix;
+uniform float glitch_amount;
+uniform float time;
+uniform float noise_seed;
+uniform float displacement_amount;
+
+// ========================================
+// Simplex Noise Implementation
+// ========================================
+
+vec3 mod289(vec3 x) {
+    return x - floor(x * (1.0 / 289.0)) * 289.0;
+}
+
+vec4 mod289(vec4 x) {
+    return x - floor(x * (1.0 / 289.0)) * 289.0;
+}
+
+vec4 permute(vec4 x) {
+    return mod289(((x * 34.0) + 1.0) * x);
+}
+
+vec4 taylorInvSqrt(vec4 r) {
+    return 1.79284291400159 - 0.85373472095314 * r;
+}
+
+float snoise(vec3 v) {
+    const vec2 C = vec2(1.0/6.0, 1.0/3.0);
+    const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+
+    vec3 i = floor(v + dot(v, C.yyy));
+    vec3 x0 = v - i + dot(i, C.xxx);
+
+    vec3 g = step(x0.yzx, x0.xyz);
+    vec3 l = 1.0 - g;
+    vec3 i1 = min(g.xyz, l.zxy);
+    vec3 i2 = max(g.xyz, l.zxy);
+
+    vec3 x1 = x0 - i1 + C.xxx;
+    vec3 x2 = x0 - i2 + C.yyy;
+    vec3 x3 = x0 - D.yyy;
+
+    i = mod289(i);
+    vec4 p = permute(permute(permute(
+        i.z + vec4(0.0, i1.z, i2.z, 1.0))
+        + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+        + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+
+    float n_ = 0.142857142857;
+    vec3 ns = n_ * D.wyz - D.xzx;
+
+    vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+
+    vec4 x_ = floor(j * ns.z);
+    vec4 y_ = floor(j - 7.0 * x_);
+
+    vec4 x = x_ * ns.x + ns.yyyy;
+    vec4 y = y_ * ns.x + ns.yyyy;
+    vec4 h = 1.0 - abs(x) - abs(y);
+
+    vec4 b0 = vec4(x.xy, y.xy);
+    vec4 b1 = vec4(x.zw, y.zw);
+
+    vec4 s0 = floor(b0) * 2.0 + 1.0;
+    vec4 s1 = floor(b1) * 2.0 + 1.0;
+    vec4 sh = -step(h, vec4(0.0));
+
+    vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+    vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+
+    vec3 p0 = vec3(a0.xy, h.x);
+    vec3 p1 = vec3(a0.zw, h.y);
+    vec3 p2 = vec3(a1.xy, h.z);
+    vec3 p3 = vec3(a1.zw, h.w);
+
+    vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+    p0 *= norm.x;
+    p1 *= norm.y;
+    p2 *= norm.z;
+    p3 *= norm.w;
+
+    vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+    m = m * m;
+    return 42.0 * dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+}
+
+// Fractal Brownian Motion for organic displacement
+float fbm(vec3 p, int octaves) {
+    float value = 0.0;
+    float amplitude = 0.5;
+    float frequency = 1.0;
+
+    for (int i = 0; i < octaves; i++) {
+        value += amplitude * snoise(p * frequency);
+        amplitude *= 0.5;
+        frequency *= 2.0;
+    }
+
+    return value;
+}
+
+void main() {
+    vec3 displaced = position;
+
+    // Apply noise-based displacement
+    if (displacement_amount > 0.001) {
+        vec3 noiseCoord = position * 3.0 + vec3(time * 0.5, noise_seed * 10.0, time * 0.3);
+        float noiseValue = fbm(noiseCoord, 4);
+
+        // Displacement along normal
+        displaced += normal * noiseValue * displacement_amount * glitch_amount;
+
+        // Add high-frequency detail at higher glitch levels
+        if (glitch_amount > 0.3) {
+            vec3 detailCoord = position * 8.0 + vec3(time * 2.0, 0.0, time);
+            float detail = snoise(detailCoord) * 0.3;
+            displaced += normal * detail * displacement_amount * (glitch_amount - 0.3);
+        }
+    }
+
+    // Glitch jitter for high intensity
+    if (glitch_amount > 0.5) {
+        float jitterStrength = (glitch_amount - 0.5) * 2.0;
+
+        // XY jitter
+        float jitterX = snoise(vec3(position.xy * 10.0, time * 5.0));
+        float jitterY = snoise(vec3(position.yx * 10.0, time * 5.0 + 100.0));
+        displaced.xy += vec2(jitterX, jitterY) * 0.08 * jitterStrength;
+    }
+
+    // Digital quantization effect
+    if (glitch_amount > 0.7) {
+        float quantStrength = (glitch_amount - 0.7) / 0.3;
+        float quantize = mix(50.0, 8.0, quantStrength);
+        displaced = floor(displaced * quantize) / quantize;
+    }
+
+    // Tessellation-like effect (vertex splitting)
+    if (glitch_amount > 0.85) {
+        float splitChance = snoise(vec3(position * 20.0 + time * 3.0));
+        if (splitChance > 0.7) {
+            displaced += normal * 0.15 * (glitch_amount - 0.85) * 6.67;
+        }
+    }
+
+    // Transform
+    gl_Position = modelViewProjectionMatrix * vec4(displaced, 1.0);
+
+    // Pass to fragment
+    v_normal = normalMatrix * normal;
+    v_texcoord = texcoord;
+    v_position = (modelViewMatrix * vec4(displaced, 1.0)).xyz;
+    v_worldPos = displaced;
+}
+]]>
+		</program>
+
+		<program name="fp" type="fragment">
+<![CDATA[
+#version 330 core
+
+// Input from vertex shader
+in vec3 v_normal;
+in vec2 v_texcoord;
+in vec3 v_position;
+in vec3 v_worldPos;
+
+// Output
+out vec4 fragColor;
+
+// Uniforms
+uniform float glitch_amount;
+uniform float time;
+uniform float noise_seed;
+uniform float chromatic_offset;
+uniform float scanline_intensity;
+
+// ========================================
+// Utility Functions
+// ========================================
+
+float random(vec2 st) {
+    return fract(sin(dot(st.xy, vec2(12.9898, 78.233))) * 43758.5453123);
+}
+
+float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+
+    float a = random(i);
+    float b = random(i + vec2(1.0, 0.0));
+    float c = random(i + vec2(0.0, 1.0));
+    float d = random(i + vec2(1.0, 1.0));
+
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// ========================================
+// Lighting
+// ========================================
+
+vec3 calculateLighting(vec3 normal, vec3 viewDir, vec3 baseColor) {
+    // Key light (warm)
+    vec3 lightDir1 = normalize(vec3(2.0, 2.0, 4.0));
+    vec3 lightColor1 = vec3(1.0, 0.95, 0.9);
+
+    // Fill light (cool)
+    vec3 lightDir2 = normalize(vec3(-1.0, -0.5, 2.0));
+    vec3 lightColor2 = vec3(0.4, 0.5, 0.7);
+
+    // Rim light
+    vec3 lightDir3 = normalize(vec3(0.0, 1.0, -1.0));
+    vec3 lightColor3 = vec3(0.8, 0.85, 1.0);
+
+    // Ambient
+    vec3 ambient = vec3(0.1, 0.12, 0.15) * baseColor;
+
+    // Diffuse
+    float diff1 = max(dot(normal, lightDir1), 0.0);
+    float diff2 = max(dot(normal, lightDir2), 0.0);
+    vec3 diffuse = baseColor * (diff1 * lightColor1 * 0.7 + diff2 * lightColor2 * 0.3);
+
+    // Specular (Blinn-Phong)
+    vec3 halfDir1 = normalize(lightDir1 + viewDir);
+    float spec1 = pow(max(dot(normal, halfDir1), 0.0), 32.0);
+    vec3 specular = spec1 * lightColor1 * 0.4;
+
+    // Rim lighting
+    float rim = 1.0 - max(dot(viewDir, normal), 0.0);
+    rim = pow(rim, 3.0);
+    vec3 rimLight = rim * lightColor3 * 0.3;
+
+    return ambient + diffuse + specular + rimLight;
+}
+
+void main() {
+    vec3 normal = normalize(v_normal);
+    vec3 viewDir = normalize(-v_position);
+
+    // Base skin color with subtle variation
+    vec3 baseColor = vec3(0.9, 0.75, 0.65);
+
+    // Add subtle color variation based on position
+    float colorVar = noise(v_worldPos.xy * 5.0) * 0.1;
+    baseColor += vec3(colorVar, colorVar * 0.5, 0.0);
+
+    // Calculate lighting
+    vec3 color = calculateLighting(normal, viewDir, baseColor);
+
+    // ========================================
+    // Glitch Effects
+    // ========================================
+
+    // Chromatic aberration simulation on geometry
+    if (chromatic_offset > 0.001) {
+        float aberration = chromatic_offset * glitch_amount;
+        color.r *= 1.0 + aberration * sin(v_texcoord.y * 50.0 + time);
+        color.b *= 1.0 - aberration * sin(v_texcoord.y * 50.0 + time);
+    }
+
+    // Scanlines
+    if (scanline_intensity > 0.0) {
+        float scanline = sin(gl_FragCoord.y * 2.0) * 0.5 + 0.5;
+        scanline = pow(scanline, 1.5);
+        color *= 1.0 - scanline * scanline_intensity * 0.15;
+
+        // Moving scanline band
+        float movingScan = sin((gl_FragCoord.y * 0.5 - time * 100.0) * 0.1);
+        movingScan = smoothstep(0.98, 1.0, movingScan);
+        color += vec3(0.1, 0.15, 0.2) * movingScan * scanline_intensity;
+    }
+
+    // Digital noise
+    if (glitch_amount > 0.3) {
+        float noiseIntensity = (glitch_amount - 0.3) / 0.7;
+
+        // Static noise
+        float staticNoise = random(gl_FragCoord.xy + time * 1000.0);
+        staticNoise = step(0.98 - noiseIntensity * 0.1, staticNoise);
+        color = mix(color, vec3(staticNoise), staticNoise * 0.5 * noiseIntensity);
+
+        // Color bleeding
+        if (glitch_amount > 0.5) {
+            float bleed = random(vec2(floor(gl_FragCoord.y / 4.0), time * 10.0));
+            if (bleed > 0.95) {
+                color = mix(color, color.gbr, (glitch_amount - 0.5) * 2.0);
+            }
+        }
+    }
+
+    // Block corruption
+    if (glitch_amount > 0.6) {
+        vec2 blockCoord = floor(gl_FragCoord.xy / 16.0);
+        float blockNoise = random(blockCoord + time * 5.0);
+
+        if (blockNoise > 0.97) {
+            // Color inversion in blocks
+            color = 1.0 - color;
+        } else if (blockNoise > 0.94) {
+            // Brightness spike
+            color *= 1.5;
+        } else if (blockNoise > 0.91) {
+            // Color channel swap
+            color = color.brg;
+        }
+    }
+
+    // Severe glitch - data corruption effect
+    if (glitch_amount > 0.8) {
+        float corruptStrength = (glitch_amount - 0.8) * 5.0;
+
+        // Horizontal line tears
+        float lineTear = random(vec2(floor(gl_FragCoord.y / 2.0), time * 20.0));
+        if (lineTear > 0.92) {
+            float shift = (random(vec2(time, floor(gl_FragCoord.y))) - 0.5) * corruptStrength;
+            color = mix(color, vec3(random(gl_FragCoord.xy * shift)), 0.5);
+        }
+
+        // Bit depth reduction
+        float levels = mix(256.0, 4.0, corruptStrength);
+        color = floor(color * levels) / levels;
+    }
+
+    // Brightness flicker
+    if (glitch_amount > 0.2) {
+        float flicker = random(vec2(floor(time * 30.0), noise_seed));
+        flicker = step(0.96, flicker);
+        color *= 1.0 + flicker * 0.4 * glitch_amount;
+    }
+
+    // Vignette
+    vec2 vignetteCoord = gl_FragCoord.xy / vec2(1920.0, 1080.0); // Assume 1080p
+    float vignette = 1.0 - length(vignetteCoord - 0.5) * 0.6;
+    vignette = smoothstep(0.2, 0.8, vignette);
+    color *= vignette;
+
+    // Subtle color grading
+    color = pow(color, vec3(1.1, 1.0, 0.95)); // Slight warm tint
+    color = mix(color, vec3(dot(color, vec3(0.299, 0.587, 0.114))), 0.05); // Slight desaturation
+
+    // Output
+    fragColor = vec4(color, 1.0);
+}
+]]>
+		</program>
+	</language>
+</jittershader>

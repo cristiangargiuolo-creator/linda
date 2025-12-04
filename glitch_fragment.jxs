@@ -1,0 +1,178 @@
+<jittershader name="glitch_fragment">
+	<description>Fragment shader for post-processing glitch effects</description>
+
+	<param name="glitch_amount" type="float" default="0.0" />
+	<param name="time" type="float" default="0.0" />
+	<param name="noise_seed" type="float" default="0.0" />
+	<param name="chromatic_offset" type="float" default="0.0" />
+	<param name="scanline_intensity" type="float" default="0.0" />
+	<param name="tex0" type="int" default="0" />
+
+	<language name="glsl" version="1.5">
+		<bind param="glitch_amount" program="fp" />
+		<bind param="time" program="fp" />
+		<bind param="noise_seed" program="fp" />
+		<bind param="chromatic_offset" program="fp" />
+		<bind param="scanline_intensity" program="fp" />
+		<bind param="tex0" program="fp" />
+
+		<program name="vp" type="vertex">
+<![CDATA[
+#version 330 core
+
+layout(location = 0) in vec3 position;
+layout(location = 2) in vec2 texcoord;
+
+out vec2 v_texcoord;
+
+uniform mat4 modelViewProjectionMatrix;
+
+void main() {
+    gl_Position = modelViewProjectionMatrix * vec4(position, 1.0);
+    v_texcoord = texcoord;
+}
+]]>
+		</program>
+
+		<program name="fp" type="fragment">
+<![CDATA[
+#version 330 core
+
+in vec2 v_texcoord;
+out vec4 fragColor;
+
+uniform sampler2D tex0;
+uniform float glitch_amount;
+uniform float time;
+uniform float noise_seed;
+uniform float chromatic_offset;
+uniform float scanline_intensity;
+
+// Random function
+float random(vec2 st) {
+    return fract(sin(dot(st.xy, vec2(12.9898, 78.233))) * 43758.5453123);
+}
+
+// Hash function for glitch blocks
+float hash(float n) {
+    return fract(sin(n) * 43758.5453);
+}
+
+// Noise function
+float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+
+    float a = random(i);
+    float b = random(i + vec2(1.0, 0.0));
+    float c = random(i + vec2(0.0, 1.0));
+    float d = random(i + vec2(1.0, 1.0));
+
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+void main() {
+    vec2 uv = v_texcoord;
+
+    // UV distortion based on glitch amount
+    if (glitch_amount > 0.1) {
+        // Horizontal line glitch
+        float lineNoise = step(0.99 - glitch_amount * 0.3, random(vec2(floor(uv.y * 50.0), time * 10.0)));
+        uv.x += lineNoise * (random(vec2(time, uv.y)) - 0.5) * 0.1 * glitch_amount;
+
+        // Block displacement
+        if (glitch_amount > 0.3) {
+            float blockNoise = step(0.97 - glitch_amount * 0.2, random(vec2(floor(uv.x * 10.0), floor(uv.y * 10.0) + time)));
+            uv.x += blockNoise * (random(vec2(time * 2.0, floor(uv.y * 10.0))) - 0.5) * 0.2 * glitch_amount;
+        }
+
+        // Vertical tear
+        if (glitch_amount > 0.5) {
+            float tearNoise = noise(vec2(time * 3.0, uv.y * 5.0));
+            if (tearNoise > 0.8) {
+                uv.x += (random(vec2(time, uv.y * 100.0)) - 0.5) * 0.15 * glitch_amount;
+            }
+        }
+    }
+
+    // Chromatic aberration
+    vec2 chromaOffsetR = vec2(chromatic_offset, 0.0);
+    vec2 chromaOffsetG = vec2(0.0, 0.0);
+    vec2 chromaOffsetB = vec2(-chromatic_offset, chromatic_offset * 0.5);
+
+    // Add noise-based chromatic variation
+    if (glitch_amount > 0.2) {
+        float chromaNoise = noise(vec2(time * 5.0, noise_seed));
+        chromaOffsetR *= 1.0 + chromaNoise * glitch_amount;
+        chromaOffsetB *= 1.0 + chromaNoise * glitch_amount * 1.5;
+    }
+
+    // Sample texture with chromatic aberration
+    float r = texture(tex0, uv + chromaOffsetR).r;
+    float g = texture(tex0, uv + chromaOffsetG).g;
+    float b = texture(tex0, uv + chromaOffsetB).b;
+
+    vec3 color = vec3(r, g, b);
+
+    // Scanlines
+    if (scanline_intensity > 0.0) {
+        float scanline = sin(v_texcoord.y * 800.0) * 0.5 + 0.5;
+        scanline = pow(scanline, 2.0);
+        color *= 1.0 - scanline * scanline_intensity * 0.3;
+
+        // Moving scanline
+        float movingScanline = sin((v_texcoord.y - time * 0.5) * 100.0) * 0.5 + 0.5;
+        movingScanline = step(0.98, movingScanline);
+        color += vec3(movingScanline * scanline_intensity * 0.1);
+    }
+
+    // Digital noise overlay
+    if (glitch_amount > 0.4) {
+        float digitalNoise = random(v_texcoord * 500.0 + time * 100.0);
+        digitalNoise = step(0.97 - glitch_amount * 0.1, digitalNoise);
+        color = mix(color, vec3(digitalNoise), digitalNoise * glitch_amount * 0.5);
+    }
+
+    // Color channel corruption
+    if (glitch_amount > 0.6) {
+        float corruption = step(0.95, random(vec2(floor(v_texcoord.y * 30.0), time * 5.0)));
+        if (corruption > 0.5) {
+            // Swap or shift color channels
+            float channelShift = random(vec2(time, floor(v_texcoord.y * 30.0)));
+            if (channelShift < 0.33) {
+                color = color.grb;
+            } else if (channelShift < 0.66) {
+                color = color.bgr;
+            }
+        }
+    }
+
+    // RGB split for extreme glitch
+    if (glitch_amount > 0.8) {
+        float splitAmount = (glitch_amount - 0.8) * 0.5;
+        float splitNoise = step(0.9, random(vec2(time * 10.0, floor(v_texcoord.y * 20.0))));
+        if (splitNoise > 0.5) {
+            color.r = texture(tex0, uv + vec2(splitAmount, 0.0)).r;
+            color.b = texture(tex0, uv - vec2(splitAmount, 0.0)).b;
+        }
+    }
+
+    // Vignette (subtle, always on)
+    float vignette = 1.0 - length(v_texcoord - 0.5) * 0.5;
+    color *= vignette;
+
+    // Brightness flicker
+    if (glitch_amount > 0.3) {
+        float flicker = random(vec2(time * 20.0, noise_seed));
+        flicker = step(0.95, flicker);
+        color *= 1.0 + flicker * 0.3 * glitch_amount;
+    }
+
+    // Output
+    fragColor = vec4(color, 1.0);
+}
+]]>
+		</program>
+	</language>
+</jittershader>

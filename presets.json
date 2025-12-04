@@ -1,0 +1,180 @@
+{
+  "presets": {
+    "1": {
+      "name": "Default",
+      "description": "Balanced settings for general performance",
+      "parameters": {
+        "tracking_enable": 1,
+        "sensitivity": 0.5,
+        "smoothing": 0.5,
+        "audio_enable": 1,
+        "volume": 0.8,
+        "audio_glitch_intensity": 1.0,
+        "video_enable": 1,
+        "video_glitch_intensity": 1.0,
+        "safe_mode_audio": 0,
+        "safe_mode_video": 0,
+        "debug_view": 0,
+        "fullscreen": 0
+      }
+    },
+    "2": {
+      "name": "Subtle",
+      "description": "Minimal glitch effects for subtle performance",
+      "parameters": {
+        "tracking_enable": 1,
+        "sensitivity": 0.3,
+        "smoothing": 0.7,
+        "audio_enable": 1,
+        "volume": 0.75,
+        "audio_glitch_intensity": 0.5,
+        "video_enable": 1,
+        "video_glitch_intensity": 0.4,
+        "safe_mode_audio": 0,
+        "safe_mode_video": 0,
+        "debug_view": 0,
+        "fullscreen": 0
+      }
+    },
+    "3": {
+      "name": "Intense",
+      "description": "High sensitivity and strong glitch effects",
+      "parameters": {
+        "tracking_enable": 1,
+        "sensitivity": 0.8,
+        "smoothing": 0.3,
+        "audio_enable": 1,
+        "volume": 0.85,
+        "audio_glitch_intensity": 1.8,
+        "video_enable": 1,
+        "video_glitch_intensity": 1.6,
+        "safe_mode_audio": 0,
+        "safe_mode_video": 0,
+        "debug_view": 0,
+        "fullscreen": 0
+      }
+    },
+    "4": {
+      "name": "Audio Focus",
+      "description": "Strong audio glitches, minimal video effects",
+      "parameters": {
+        "tracking_enable": 1,
+        "sensitivity": 0.6,
+        "smoothing": 0.4,
+        "audio_enable": 1,
+        "volume": 0.9,
+        "audio_glitch_intensity": 2.0,
+        "video_enable": 1,
+        "video_glitch_intensity": 0.3,
+        "safe_mode_audio": 0,
+        "safe_mode_video": 0,
+        "debug_view": 0,
+        "fullscreen": 0
+      }
+    },
+    "5": {
+      "name": "Video Focus",
+      "description": "Strong video glitches, minimal audio effects",
+      "parameters": {
+        "tracking_enable": 1,
+        "sensitivity": 0.6,
+        "smoothing": 0.4,
+        "audio_enable": 1,
+        "volume": 0.8,
+        "audio_glitch_intensity": 0.3,
+        "video_enable": 1,
+        "video_glitch_intensity": 2.0,
+        "safe_mode_audio": 0,
+        "safe_mode_video": 0,
+        "debug_view": 0,
+        "fullscreen": 0
+      }
+    },
+    "6": {
+      "name": "Performance Mode",
+      "description": "Fullscreen with optimized settings",
+      "parameters": {
+        "tracking_enable": 1,
+        "sensitivity": 0.5,
+        "smoothing": 0.5,
+        "audio_enable": 1,
+        "volume": 0.85,
+        "audio_glitch_intensity": 1.2,
+        "video_enable": 1,
+        "video_glitch_intensity": 1.2,
+        "safe_mode_audio": 0,
+        "safe_mode_video": 0,
+        "debug_view": 0,
+        "fullscreen": 1
+      }
+    },
+    "7": {
+      "name": "Debug Mode",
+      "description": "Debug view enabled for testing",
+      "parameters": {
+        "tracking_enable": 1,
+        "sensitivity": 0.5,
+        "smoothing": 0.5,
+        "audio_enable": 1,
+        "volume": 0.6,
+        "audio_glitch_intensity": 1.0,
+        "video_enable": 1,
+        "video_glitch_intensity": 1.0,
+        "safe_mode_audio": 0,
+        "safe_mode_video": 0,
+        "debug_view": 1,
+        "fullscreen": 0
+      }
+    },
+    "8": {
+      "name": "Safe Mode",
+      "description": "Glitches disabled for testing audio/video separately",
+      "parameters": {
+        "tracking_enable": 1,
+        "sensitivity": 0.5,
+        "smoothing": 0.5,
+        "audio_enable": 1,
+        "volume": 0.8,
+        "audio_glitch_intensity": 1.0,
+        "video_enable": 1,
+        "video_glitch_intensity": 1.0,
+        "safe_mode_audio": 1,
+        "safe_mode_video": 1,
+        "debug_view": 0,
+        "fullscreen": 0
+      }
+    }
+  },
+  "metadata": {
+    "version": "1.0.0",
+    "application": "Body-Tracking Audiovisual Glitch System",
+    "author": "Interactive Performance System",
+    "created": "2025-01-01",
+    "description": "Preset configurations for the body-tracking audiovisual system"
+  },
+  "mapping_curves": {
+    "linear": {
+      "description": "Direct 1:1 mapping",
+      "formula": "output = input"
+    },
+    "exponential": {
+      "description": "Exponential curve for gradual onset",
+      "formula": "output = input^2"
+    },
+    "logarithmic": {
+      "description": "Logarithmic curve for quick onset",
+      "formula": "output = log(input + 1) / log(2)"
+    },
+    "s_curve": {
+      "description": "S-curve for smooth transitions",
+      "formula": "output = 3*input^2 - 2*input^3"
+    }
+  },
+  "calibration_defaults": {
+    "face_size_reference": 150,
+    "arm_motion_threshold": 0.08,
+    "z_velocity_threshold": 0.05,
+    "max_tracking_distance": 3.0,
+    "min_tracking_distance": 0.5
+  }
+}
